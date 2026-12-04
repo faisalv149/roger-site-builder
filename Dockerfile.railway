@@ -1,0 +1,12 @@
+# Roger V2 on Railway (railway.json points here): one always-on service that serves the site and runs the research,
+# design builds and rendered checks itself (no separate worker, no daemon quota). Chromium renders the checks; curl is
+# the logo download's fallback. Storage is Supabase (REMOTE_STORAGE=1), so the container's disk is never relied on.
+FROM node:24-slim
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-dejavu-core fonts-liberation ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts || npm ci --ignore-scripts
+COPY . .
+ENV CHROMIUM_PATH=/usr/bin/chromium NODE_ENV=production
+CMD ["node", "--import", "tsx", "src/server.ts"]

@@ -67,11 +67,11 @@ export function newJob(input: StudioJob['input']): StudioJob {
 }
 
 /** Create the job, save it, start it in the background, and return it at once. */
-export async function startStudioJob(input: StudioJob['input'], hooks: JobHooks = {}): Promise<StudioJob> {
+export async function startStudioJob(input: StudioJob['input'], hooks: JobHooks = {}, opts: { /** pages to read (default STUDIO_MAX_PAGES, 20) */ maxPages?: number } = {}): Promise<StudioJob> {
   if (!input.website?.trim() && !input.google?.trim() && !input.fromSnapshot) throw new IdentityError('Give a website address, or a Google Business Profile link or address.');
   const job = newJob({ website: input.website?.trim() || undefined, google: input.website?.trim() ? undefined : input.google?.trim() || undefined, fromSnapshot: input.fromSnapshot });
   await saveJob(job);
-  await studioDocs.put('studio-work', job.id, { jobId: job.id, input: job.input, budget: budgetFromEnv(), discovery: [], pages: {}, stylesheets: {}, assets: {} } satisfies Work);
+  await studioDocs.put('studio-work', job.id, { jobId: job.id, input: job.input, budget: { ...budgetFromEnv(), ...(opts.maxPages ? { maxPages: opts.maxPages } : {}) }, discovery: [], pages: {}, stylesheets: {}, assets: {} } satisfies Work);
   void keepAlive(runStudioJob(job.id, hooks));
   return job;
 }
@@ -228,7 +228,7 @@ async function run(id: string, hooks: JobHooks): Promise<StudioJob> {
 }
 
 // ───────────────────────── saved briefs ─────────────────────────
-export interface BriefIndex { businessKey: string; latest: number; revisions: { revision: number; briefHash: string; snapshotId: string; jobId: string; at: string; /** later snapshots whose content gave the same brief */ alsoFrom?: string[] }[] }
+export interface BriefIndex { businessKey: string; latest: number; revisions: { revision: number; briefHash: string; snapshotId: string; jobId: string; at: string; /** later snapshots whose content gave the same brief */ alsoFrom?: string[]; /** a revision made as a copy of an earlier one's content (made latest on purpose, with its own staff notes), and why */ copyOf?: number; reason?: string }[] }
 
 /** Save a brief and its inventory as a revision of the business; the same content keeps the same revision. */
 export async function saveBrief(brief: BusinessBrief, inventory: SiteInventory, jobId: string): Promise<{ revision: number; created: boolean }> {

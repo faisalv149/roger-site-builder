@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Roger · V2 conversations</title>
+<link rel="stylesheet" href="/app/imessage-reviews.css">
+<style>
+.v2-wrap{display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:20px;align-items:start}
+@media (max-width:900px){.v2-wrap{grid-template-columns:1fr}}
+.runs{display:flex;flex-direction:column;gap:8px}
+.run{all:unset;box-sizing:border-box;cursor:pointer;display:block;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;box-shadow:var(--shadow)}
+.run:hover,.run:focus-visible{border-color:var(--accent)}.run[aria-current="true"]{border-color:var(--accent);background:var(--accent-50)}
+.run b{display:block;font-size:14px}.run .meta{font-size:12px}
+.stage{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#F1F5F9;color:var(--ink-2);margin-right:6px}
+.stage.researching,.stage.building{background:var(--warnbg);color:var(--warn)}.stage.held{background:var(--badbg);color:var(--bad)}
+.stage.review,.stage.asking{background:var(--okbg);color:var(--ok)}
+.detail .card{margin:0 0 14px}.detail h2{margin:0 0 6px}.detail h3{font-size:14px;margin:14px 0 6px}
+table.kv{width:100%;border-collapse:collapse;font-size:13px}table.kv td,table.kv th{border-top:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+table.kv th{color:var(--muted);font-weight:600;white-space:nowrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.chat{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto;padding:4px}
+.msg{max-width:80%;padding:6px 10px;border-radius:12px;font-size:13px;white-space:pre-wrap}
+.msg.in{align-self:flex-end;background:var(--accent);color:#fff}.msg.out{align-self:flex-start;background:#F1F5F9}
+.msg .t{display:block;font-size:10px;opacity:.7}
+.steps{list-style:none;padding:0;margin:0;font-size:13px}.steps li{padding:4px 0;border-top:1px solid var(--line)}
+.logo-img{max-height:56px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px}
+.empty{color:var(--muted);padding:30px;text-align:center}
+</style></head>
+<body>
+<header class="top">
+  <a class="brand" href="/app/v2.html"><span class="logo" aria-hidden="true">R</span><span><b>Roger Studio</b><span class="sub">V2 · conversations, research and previews</span></span></a>
+  <nav aria-label="Staff"><a href="/app/v2.html" aria-current="page">V2 conversations</a><a href="/imessage/?intake=v2" target="_blank" rel="noopener">Simulator</a></nav>
+</header>
+<main>
+<h1>V2 conversations</h1>
+<p class="lede">Every conversation in the V2 simulator: which business, where it is now (researching, designing, sent or held), what Roger researched and from where, the design Claude chose, its checks and cost, and the chat itself. Updates every 10 seconds.</p>
+<p id="status" aria-live="polite">Loading…</p>
+<div class="v2-wrap"><div class="runs" id="runs"></div><div class="detail" id="detail"><div class="empty">Choose a conversation.</div></div></div>
+</main>
+<script src="/app/v2.js" defer></script><script src="/app/version.js" defer></script></body></html>

@@ -277,3 +277,112 @@ test('addresses as sites write them: no comma before the city, suites, numbered 
   const t = 'Tarrytown 2401 Winsted Lane Austin, TX 78703 Mon - Wed ORDER NOW Line Hotel 111 E Cesar Chavez Austin, TX 78701 Round Rock 2711 La Frontera Blvd, Ste 320 Round Rock, TX 78681 Located at 20900 FM 1431, Unit #205, Lago Vista, TX 78645';
   assert.deepEqual(findAddresses(t).map((a) => a.formatted), ['2401 Winsted Lane, Austin, TX 78703', '111 E Cesar Chavez, Austin, TX 78701', '2711 La Frontera Blvd, Suite 320, Round Rock, TX 78681', '20900 FM 1431, Unit 205, Lago Vista, TX 78645']);
 });
+
+test('a new revision with pictures fetched after the crawl: the normal builder, the earlier revision untouched, open questions kept', async () => {
+  const { reviseBriefWithPictures, getPictureNotes } = await import('../src/studio/revise.js');
+  const { saveBrief } = await import('../src/studio/jobs.js');
+  const { saveSnapshot, snapshotIdOf } = await import('../src/studio/snapshot.js');
+  const snap = (await getSnapshot(first!.snapshotId))!;
+  // a revision whose crawl found a photo on its page but never downloaded it (as when the download budget runs out)
+  const { inventory: full } = await getBrief(first!.businessKey, first!.revision);
+  const usable = full!.assets.filter((a: any) => a.outcome === 'usable' && a.origin === 'website' && (a.pages ?? []).length);
+  const [pic, other] = usable;
+  assert.ok(pic && other, 'two usable website photos in the fixture');
+  const probe = snap.assets.find((a: any) => a.url === pic.url)!;
+  // (two left out, one added back: a brief unlike any saved revision)
+  const short = { ...snap, assets: snap.assets.filter((a: any) => a.url !== pic.url && a.url !== other.url) };
+  const shortSnap = { ...short, id: snapshotIdOf(short) };
+  await saveSnapshot(shortSnap);
+  const built = await buildFromSnapshot(shortSnap);
+  const base = await saveBrief(built.brief, built.inventory, 'test-short');
+  const before = await getBrief(first!.businessKey, base.revision);
+  assert.notEqual(before.inventory!.assets.find((a: any) => a.url === pic.url)!.outcome, 'usable', 'not downloaded: not usable');
+
+  const page = pic.pages![0];
+  const r = await reviseBriefWithPictures(first!.businessKey, base.revision, [{ url: pic.url, page, width: probe.width!, height: probe.height!, format: probe.format, bytes: probe.bytes, dhash: probe.dhash,
+    note: 'Shown on this page; its content does not by itself prove the place.', review: ['People may be identifiable: staff to confirm.', 'Usage rights unconfirmed: staff to confirm.'] }], 'test-revise');
+  assert.equal(r.created, true);
+  assert.equal(r.revision, base.revision + 1);
+  const after = await getBrief(first!.businessKey, r.revision);
+  const added = after.inventory!.assets.find((a: any) => a.url === pic.url)!;
+  assert.equal(added.outcome, 'usable');
+  assert.deepEqual([added.width, added.height, added.pages], [probe.width, probe.height, pic.pages]);
+  assert.deepEqual(after.brief!.summary, before.brief!.summary, 'the summary is carried over: no model is asked');
+  // the earlier revision and its snapshot are exactly as they were
+  const again = await getBrief(first!.businessKey, base.revision);
+  assert.deepEqual([again.brief, again.inventory], [before.brief, before.inventory]);
+  assert.deepEqual(await getSnapshot(shortSnap.id), shortSnap);
+  // what is known and what is open, per picture: never marked confirmed
+  const notes = (await getPictureNotes(first!.businessKey, r.revision))!;
+  assert.deepEqual(notes.pictures.map((p) => [p.id, p.page, p.outcome, p.confirmed, p.review.length]), [[added.id, page, 'usable', false, 2]]);
+  // only pictures the saved crawl found on the page named
+  await assert.rejects(reviseBriefWithPictures(first!.businessKey, base.revision, [{ url: 'https://elsewhere.example/x.jpg', page, width: 10, height: 10, note: '', review: [] }], 'x'), /not a picture the saved crawl found/);
+  await assert.rejects(reviseBriefWithPictures(first!.businessKey, base.revision, [{ url: pic.url, page: 'https://elsewhere.example/', width: 10, height: 10, note: '', review: [] }], 'x'), /was not found on/);
+});
+
+test('a lineage revision: the fresher revision\'s content made latest, staff notes carried only for the same picture, page and fingerprint', async () => {
+  const { reviseBriefWithPictures, reviseFromRevision, getPictureNotes } = await import('../src/studio/revise.js');
+  const { studioDocs } = await import('../src/store.js');
+  const key = first!.businessKey;
+  const { inventory } = await getBrief(key, first!.revision);
+  const snap = (await getSnapshot(first!.snapshotId))!;
+  const [p1, p2] = inventory!.assets.filter((a: any) => a.outcome === 'usable' && a.origin === 'website' && (a.pages ?? []).length);
+  const probe = (url: string) => snap.assets.find((a: any) => a.url === url)!;
+  // notes on a revision for two pictures: one whose fingerprint is 2 bits off (the same picture by the builder's rule), one far off
+  const near = (d: string) => (BigInt(`0x${d}`) ^ 3n).toString(16).padStart(16, '0');
+  const pic = (a: any, dhash: string) => ({ url: a.url, page: a.pages[0], width: a.width, height: a.height, dhash, note: 'Shown on this page; its content does not prove the place.', review: ['Usage rights unconfirmed: staff to confirm.'] });
+  const noted = await reviseBriefWithPictures(key, first!.revision, [pic(p1, near(probe(p1.url).dhash!)), pic(p2, '0000000000000000')], 'test-notes');
+  const before = await studioDocs.get<any>('studio-index', key);
+  const earlier = await Promise.all(before.revisions.map((r: any) => getBrief(key, r.revision)));
+  const r = await reviseFromRevision(key, first!.revision, { notesFrom: noted.revision, reason: 'the fresher research made latest, with the staff notes', jobId: 'test-lineage' });
+  const idx = await studioDocs.get<any>('studio-index', key);
+  assert.equal(idx.latest, r.revision, 'made latest');
+  const entry = idx.revisions.find((x: any) => x.revision === r.revision);
+  assert.deepEqual([entry.copyOf, entry.snapshotId, entry.briefHash], [first!.revision, first!.snapshotId, first!.briefHash], 'the same content as the revision it copies, recorded as a copy');
+  // carried: only the picture whose id, page and fingerprint match
+  assert.deepEqual(r.carried.map((c: any) => [c.id, c.carried]), [[p1.id, true], [p2.id, false]]);
+  assert.match(r.carried[0].why, /fingerprints 2 bit\(s\) apart/);
+  assert.match(r.carried[1].why, /bits apart \(more than 5\): not shown to be the same picture/);
+  const notes = (await getPictureNotes(key, r.revision))!;
+  assert.deepEqual(notes.pictures.map((p) => [p.id, p.confirmed, p.carriedFrom, p.identity.dhash]), [[p1.id, false, noted.revision, probe(p1.url).dhash]]);
+  // the earlier revisions are exactly as they were
+  for (const [i, e] of earlier.entries()) { const again = await getBrief(key, before.revisions[i].revision); assert.deepEqual([again.brief, again.inventory], [e.brief, e.inventory]); }
+});
+
+test('staff\'s hero choice: a usable picture of the revision, on the page named; its notes stay as they are', async () => {
+  const { setHeroChoice, getPictureNotes } = await import('../src/studio/revise.js');
+  const key = first!.businessKey;
+  const { index, inventory } = await getBrief(key);
+  const rev = index!.latest;
+  const pic = inventory!.assets.find((a: any) => a.outcome === 'usable' && a.origin === 'website' && (a.pages ?? []).length)!;
+  const before = await getPictureNotes(key, rev);
+  const notes = await setHeroChoice(key, rev, pic.id, pic.pages![0], 'Staff chose it in review.');
+  assert.deepEqual([notes.heroChoice!.id, notes.heroChoice!.by], [pic.id, 'staff']);
+  assert.deepEqual(notes.pictures, before?.pictures ?? [], 'the pictures\' notes are unchanged');
+  assert.ok(notes.pictures.every((p) => p.confirmed === false));
+  await assert.rejects(setHeroChoice(key, rev, pic.id, 'https://elsewhere.example/', 'x'), /is not shown on/);
+  await assert.rejects(setHeroChoice(key, rev, 'img_nope', pic.pages![0], 'x'), /not a usable picture/);
+});
+
+
+test('notes carried by identity when the fingerprint came from a converted copy: the same address, size and byte count, unique; the hero choice stays', async () => {
+  const { carryPictureNotes, getPictureNotes, setHeroChoice } = await import('../src/studio/revise.js');
+  const { studioDocs } = await import('../src/store.js');
+  const key = first!.businessKey;
+  const { index, inventory } = await getBrief(key);
+  const rev = index!.latest;
+  const { brief } = await getBrief(key, rev);
+  const snap = (await getSnapshot(brief!.snapshotId))!;
+  const pic = inventory!.assets.find((a: any) => a.outcome === 'usable' && a.origin === 'website' && (a.pages ?? []).length)!;
+  const probe = snap.assets.find((a: any) => a.url === pic.url)!;
+  const far = (BigInt('0x' + probe.dhash) ^ 0xffn).toString(16).padStart(16, '0'); // 8 bits off
+  const note = (bytes: number | undefined, qa: boolean) => ({ id: pic.id, url: pic.url, page: pic.pages![0], width: probe.width!, height: probe.height!, outcome: 'usable', note: 'n', review: ['People: staff to confirm.'], confirmed: false as const, identity: { dhash: far, bytes, ...(qa ? { qaCopySha256: 'abc' } : {}) } });
+  await setHeroChoice(key, rev, pic.id, pic.pages![0], 'staff chose it');
+  for (const [n, expect] of [[note(probe.bytes, true), true], [note(probe.bytes, false), false], [note((probe.bytes ?? 0) + 1, true), false]] as const) {
+    await studioDocs.put('studio-picture-notes', `${key}--r900`, { businessKey: key, revision: 900, fromRevision: 900, at: 'x', pictures: [n] });
+    const r = await carryPictureNotes(key, rev, 900);
+    assert.equal(r.carried[0].carried, expect, JSON.stringify(r.carried[0]));
+    if (expect) assert.match(r.carried[0].why, /the same file .* converted QA copy and is 8 bits off/);
+    assert.equal((await getPictureNotes(key, rev))!.heroChoice?.id, pic.id, 'staff hero choice kept');
+  }
+});

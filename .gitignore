@@ -4,3 +4,10 @@ data
 .env
 .vercel
 
+
+# local env variants (beta staff login, etc.)
+.env.*
+!.env.example
+
+# local backups of cleared test data (never committed)
+data-backup

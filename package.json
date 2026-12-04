@@ -22,7 +22,8 @@
     "qa:release": "tsx scripts/release-qa.ts",
     "repair:identity": "tsx scripts/repair-identity.ts",
     "qa:seo-examples": "tsx scripts/seo-examples.ts",
-    "fixtures:categories": "tsx scripts/make-category-fixtures.ts"
+    "fixtures:categories": "tsx scripts/make-category-fixtures.ts",
+    "audit:google-names": "tsx scripts/google-names-dry-run.ts"
   },
   "engines": {
     "node": ">=22.19"
@@ -35,20 +36,24 @@
     "cheerio": "^1.2.0",
     "dotenv": "^18.0.9",
     "express": "^4.22.3",
+    "gsap": "3.15.1",
     "lighthouse": "^13.6.0",
     "lucide-static": "^1.61.0",
+    "motion": "14.14.0",
     "multer": "^2.5.0",
     "mupdf": "^1.28.1",
+    "playwright-core": "^1.64.1",
     "sharp": "^0.35.5",
     "tesseract.js": "^7.0.0",
     "tsx": "^4.23.15",
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@lobehub/fluent-emoji-3d": "1.1.0",
+    "@tabler/icons": "3.53.0",
     "@types/express": "^4.17.25",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.5",
-    "playwright-core": "^1.64.1",
     "typescript": "^7.0.2"
   }
 }
